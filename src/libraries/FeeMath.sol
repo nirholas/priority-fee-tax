@@ -2,6 +2,7 @@
 pragma solidity ^0.8.26;
 
 import {LPFeeLibrary} from "@uniswap/v4-core/src/libraries/LPFeeLibrary.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 /**
  * @title FeeMath
@@ -32,14 +33,17 @@ library FeeMath {
      * @dev Monotonically increasing in `x`, equals `cap / 2` at `x == halfPoint`, and approaches but never exceeds
      * `cap`. Used instead of an exponential so the result is exact integer arithmetic with no lookup table. Returns 0
      * when `x` is 0, and `cap` is never exceeded, so callers can treat the result as a bounded surcharge.
+     *
+     * `x` comes from public quotes that accept any `uint256`, so it is clamped to `type(uint128).max` (far past any
+     * value a gas price or a swap size can take, where the curve is already flat to within a rounding unit) and the
+     * product is taken at full precision. Without that, `cap * x` wrapped for `x` above about 1e71 and a larger input
+     * returned a smaller result. Every caller passes a `halfPoint` that fits in a `uint128`.
      */
     function saturating(uint256 cap, uint256 x, uint256 halfPoint) internal pure returns (uint256) {
         if (x == 0 || cap == 0) return 0;
         if (halfPoint == 0) return cap;
-        unchecked {
-            // `x + halfPoint` cannot overflow for any realistic input: both are bounded by uint128 in every caller.
-            return (cap * x) / (x + halfPoint);
-        }
+        if (x > type(uint128).max) x = type(uint128).max;
+        return Math.mulDiv(cap, x, x + halfPoint);
     }
 
     /// @notice `value` scaled by `numerator / denominator`, rounding down, with no intermediate overflow for uint128s.

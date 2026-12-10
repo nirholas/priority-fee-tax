@@ -121,6 +121,59 @@ contract PriorityFeeTaxHookTest is ForgeTest {
         assertGe(feeB, feeA);
     }
 
+    /// @dev Configures a fresh pool with any parameters `configure` accepts and returns its id.
+    function _anyConfig(uint24 baseFee, uint24 maxSurcharge, uint128 halfPriority, int24 spacing)
+        internal
+        returns (PoolId id, PriorityFeeTaxHook.Config memory cfg)
+    {
+        baseFee = uint24(bound(baseFee, 0, 1_000_000));
+        maxSurcharge = uint24(bound(maxSurcharge, 0, 1_000_000 - baseFee));
+        halfPriority = uint128(bound(halfPriority, 1, type(uint128).max));
+        cfg = PriorityFeeTaxHook.Config(baseFee, maxSurcharge, halfPriority);
+        PoolKey memory key = PoolKey(currency0, currency1, LPFeeLibrary.DYNAMIC_FEE_FLAG, spacing, IHooks(address(hook)));
+        hook.configure(key, cfg);
+        id = key.toId();
+    }
+
+    /// @dev `feeAtPriority` is a public quote that takes any `uint256` bid, so the curve has to hold over the whole
+    /// domain, not only over bids a block producer would see: bounded by `[baseFee, baseFee + maxSurcharge]` and
+    /// never lower for a higher bid, under every configuration `configure` accepts.
+    function testFuzz_anyConfigAnyBidStaysInsideTheCurveAndIsMonotone(
+        uint24 baseFee,
+        uint24 maxSurcharge,
+        uint128 halfPriority,
+        uint256 a,
+        uint256 b
+    ) public {
+        (PoolId id, PriorityFeeTaxHook.Config memory cfg) = _anyConfig(baseFee, maxSurcharge, halfPriority, 61);
+        if (a > b) (a, b) = (b, a);
+
+        uint24 feeA = hook.feeAtPriority(id, a);
+        uint24 feeB = hook.feeAtPriority(id, b);
+        assertGe(feeA, cfg.baseFee, "below the base fee");
+        assertLe(feeB, uint256(cfg.baseFee) + cfg.maxSurcharge, "above base + surcharge");
+        assertGe(feeB, feeA, "a higher bid paid less");
+        if (a == 0) assertEq(feeA, cfg.baseFee, "a zero bid must pay exactly the base fee");
+    }
+
+    function test_anAstronomicalBidPaysTheCapNotLess() public view {
+        uint24 atHalf = hook.feeAtPriority(poolId, HALF_PRIORITY);
+        assertGe(hook.feeAtPriority(poolId, type(uint256).max), atHalf, "an overflowing bid paid less than half");
+        assertGe(hook.feeAtPriority(poolId, 2 ** 250), atHalf, "an overflowing bid paid less than half");
+    }
+
+    /// @dev The preview and the live swap fee are one function under every configuration, not just the default.
+    function testFuzz_anyConfigPreviewMatchesTheLiveQuote(
+        uint24 baseFee,
+        uint24 maxSurcharge,
+        uint128 halfPriority,
+        uint56 bid
+    ) public {
+        (PoolId id,) = _anyConfig(baseFee, maxSurcharge, halfPriority, 62);
+        vm.txGasPrice(BASE_FEE_WEI + bid);
+        assertEq(hook.feeAtPriority(id, bid), hook.quoteFee(id), "preview must match the live quote");
+    }
+
     function _amountOutAtPriority(uint256 priority) internal returns (uint256 out) {
         uint256 snapshot = vm.snapshotState();
         vm.txGasPrice(BASE_FEE_WEI + priority);
