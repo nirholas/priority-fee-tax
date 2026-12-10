@@ -1,12 +1,13 @@
 # priority-fee-tax
 
-> Charges a swap in proportion to what it paid the block producer to get where it is in the block.
+> PriorityFeeTax is a Uniswap v4 dynamic-fee hook that reads the priority fee a swap transaction pays (gas price minus base fee) and adds a surcharge to the pool's LP fee that rises with it along a saturating curve.
 
 priority-fee-tax is an open-source repository by nirholas, part of the three.ws ecosystem.
 
 ## Docs
 
 - [README](https://github.com/nirholas/priority-fee-tax/blob/HEAD/README.md): install, usage and reference
+- [FAQ](https://github.com/nirholas/priority-fee-tax/blob/HEAD/README.md#faq)
 - [How it works](https://github.com/nirholas/priority-fee-tax/blob/HEAD/README.md#how-it-works)
 - [Prior art](https://github.com/nirholas/priority-fee-tax/blob/HEAD/README.md#prior-art)
 - [Where it does not help](https://github.com/nirholas/priority-fee-tax/blob/HEAD/README.md#where-it-does-not-help)

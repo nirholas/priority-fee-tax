@@ -4,7 +4,7 @@ Operating notes for AI coding agents (Claude Code, Codex, Cursor, Copilot and ot
 
 ## What this repository is
 
-Charges a swap in proportion to what it paid the block producer to get where it is in the block.
+PriorityFeeTax is a Uniswap v4 dynamic-fee hook that reads the priority fee a swap transaction pays (gas price minus base fee) and adds a surcharge to the pool's LP fee that rises with it along a saturating curve.
 
 - Homepage: https://priority-fee-tax.pages.dev
 - Source: https://github.com/nirholas/priority-fee-tax
@@ -13,31 +13,38 @@ Charges a swap in proportion to what it paid the block producer to get where it 
 
 ## Repository layout
 
-- `docs/`
-- `lib/`
-- `script/`
-- `src/`
-- `test/`
-- `web/`
-- `README.md`
-- `LICENSE`
-- `package.json`
-
-Tests live in `test/`. Add or update a test next to the code you change.
+- `src/hooks/PriorityFeeTaxHook.sol`: the hook (callbacks `afterInitialize`, `beforeSwap`; mask `0x1080`).
+- `src/base/`: `ForgeFeeHook` (OpenZeppelin `BaseOverrideFee` plus metadata), `ForgeMetadata`, `PoolConfigurable` (per-pool `configure`, locked once the pool exists).
+- `src/libraries/`: `FeeMath` (fee clamping and the saturating curve), `Chains` (PoolManager address book).
+- `src/demo/`: faucet tokens and a router used only by `script/DeployLocal.s.sol` and the site demo.
+- `test/PriorityFeeTaxHook.t.sol`: hook tests, including fuzz tests on monotonicity and bounds.
+- `script/Deploy.s.sol`: mines a CREATE2 salt and deploys with the chain's `PoolManager`. `script/DeployLocal.s.sol`: local stack for the site demo.
+- `hook.json`: generated manifest that `specURI()` points at. `web/`: the static site (`node web/build.mjs`, output in the gitignored `web/dist`). `docs/`: deploying and integrating notes.
+- `lib/`: git submodules (forge-std, v4-core, v4-periphery, uniswap-hooks, openzeppelin-contracts).
 
 ## Setup
 
 ```bash
-npm install
+git clone --recurse-submodules https://github.com/nirholas/priority-fee-tax
+cd priority-fee-tax
 ```
 
 ## Commands
 
 | Task | Command |
 |---|---|
-| build | `npm run build` |
+| build | `forge build` |
+| test | `forge test` |
+| build the site | `node web/build.mjs` |
 
-Run the test and lint commands above before you consider a change finished. If a command fails on code you did not touch, say so in your report instead of silently skipping it.
+There is no npm install step: `package.json` only holds metadata and script aliases.
+
+## Rules for this repo
+
+- The hook has no owner and no admin function. Do not add one.
+- `configure` terms are final once the pool exists. Keep that property.
+- Compute the address mask from `getHookPermissions()` (`0x1080`) and keep `script/Deploy.s.sol` `FLAGS` equal to it.
+- Never claim a deployment: `hook.json` addresses are deterministic and have no code at them.
 
 ## Conventions
 
